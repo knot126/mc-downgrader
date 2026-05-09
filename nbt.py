@@ -16,7 +16,7 @@ class End:
 	"Represents the end of a compound tag, possibly appears in empty lists."
 	type_id = b'\x00'
 	
-	def __str__(self):
+	def __repr__(self):
 		return "End()"
 
 class Byte(int):
@@ -30,8 +30,8 @@ class Byte(int):
 	def write_payload(self, f):
 		f.write(pack('b', self))
 	
-	def __str__(self):
-		return f"Byte({super().__str__()})"
+	def __repr__(self):
+		return f"Byte({super().__repr__()})"
 
 class Short(int):
 	"16-bit signed integer"
@@ -44,8 +44,8 @@ class Short(int):
 	def write_payload(self, f):
 		f.write(pack('h', self))
 	
-	def __str__(self):
-		return f"Short({super().__str__()})"
+	def __repr__(self):
+		return f"Short({super().__repr__()})"
 
 class Int(int):
 	"32-bit signed integer"
@@ -58,8 +58,8 @@ class Int(int):
 	def write_payload(self, f):
 		f.write(pack('i', self))
 	
-	def __str__(self):
-		return f"Int({super().__str__()})"
+	def __repr__(self):
+		return f"Int({super().__repr__()})"
 
 class Long(int):
 	"64-bit signed integer"
@@ -72,8 +72,8 @@ class Long(int):
 	def write_payload(self, f):
 		f.write(pack('q', self))
 	
-	def __str__(self):
-		return f"Long({super().__str__()})"
+	def __repr__(self):
+		return f"Long({super().__repr__()})"
 
 class Float(float):
 	"32-bit IEEE754 float"
@@ -86,8 +86,8 @@ class Float(float):
 	def write_payload(self, f):
 		f.write(pack('f', self))
 	
-	def __str__(self):
-		return f"Float({super().__str__()})"
+	def __repr__(self):
+		return f"Float({super().__repr__()})"
 
 class Double(float):
 	"64-bit IEEE754 float"
@@ -100,8 +100,8 @@ class Double(float):
 	def write_payload(self, f):
 		f.write(pack('d', self))
 	
-	def __str__(self):
-		return f"Double({super().__str__()})"
+	def __repr__(self):
+		return f"Double({super().__repr__()})"
 
 class ByteArray(bytearray):
 	"Byte array"
@@ -116,8 +116,8 @@ class ByteArray(bytearray):
 		f.write(pack('i', len(self)))
 		f.write(self)
 	
-	def __str__(self):
-		return f"ByteArray({super().__str__()})"
+	def __repr__(self):
+		return f"ByteArray({super().__repr__()})"
 
 class String(str):
 	"UTF-8 String"
@@ -132,8 +132,8 @@ class String(str):
 		f.write(pack('h', len(self)))
 		f.write(bytes(self, 'utf-8'))
 	
-	def __str__(self):
-		return f"String('{super().__str__()}')"
+	def __repr__(self):
+		return f"String({super().__repr__()})"
 
 class List:
 	"Typed list of tags"
@@ -142,9 +142,46 @@ class List:
 	def __init__(self, nbt_type, items=None):
 		self.nbt_type = nbt_type
 		self.items = items or list()
+		
+		for item in self.items:
+			if type(item) != self.nbt_type:
+				raise TypeError(f"NBT List of {self.nbt_type.__name__} cannot contain {item.__class__.__name__}")
 	
 	def __len__(self):
 		return len(self.items)
+	
+	def __getitem__(self, index):
+		return self.items[index]
+	
+	def __setitem__(self, index, item):
+		if type(item) == self.nbt_type:
+			self.items[index] = item
+		else:
+			raise TypeError(f"NBT List of {self.nbt_type.__name__} cannot contain {item.__class__.__name__}")
+	
+	def __delitem__(self, index):
+		del self.items[index]
+	
+	def __iter__(self):
+		return self.items.__iter__()
+	
+	def __contains__(self, item):
+		return item in self.items
+	
+	def __add__(self, other):
+		if type(other) != type(self):
+			raise TypeError(f"Cannot add or concatinate NBT List with {other.__class__.__name__}")
+		
+		if self.nbt_type != other.nbt_type:
+			raise TypeError(f"Cannot concatinate NBT List of {self.__class__.__name__} with NBT List of {other.__class__.__name__}")
+		
+		return List(self.nbt_type, self.items + other.items)
+	
+	def append(self, item):
+		if type(item) == self.nbt_type:
+			return self.items.append(item)
+		else:
+			raise TypeError(f"NBT List of {self.nbt_type.__name__} cannot contain {item.__class__.__name__}")
 	
 	@classmethod
 	def read_payload(self, f):
@@ -159,11 +196,8 @@ class List:
 		for tag in self.items:
 			tag.write_payload(f)
 	
-	def __str__(self):
+	def __repr__(self):
 		return f"List({self.nbt_type.__name__}, {self.items})"
-	
-	def __format__(self, _s):
-		return str(self)
 
 class Compound(dict):
 	"Dictionary-like structure for NBT data"
@@ -189,8 +223,12 @@ class Compound(dict):
 		
 		f.write(End.type_id)
 	
-	def __str__(self):
-		return f"Compound({super().__str__()})"
+	def rename(self, old_key, new_key):
+		self[new_key] = self[old_key]
+		del self[old_key]
+	
+	def __repr__(self):
+		return f"Compound({super().__repr__()})"
 
 class IntArray(list):
 	"Specialised type for a list of ints"
@@ -206,8 +244,8 @@ class IntArray(list):
 		for v in self:
 			f.write(pack('i', v))
 	
-	def __str__(self):
-		return f"IntArray({super().__str__()})"
+	def __repr__(self):
+		return f"IntArray({super().__repr__()})"
 
 class LongArray(list):
 	"Specialised type for a list of longs"
@@ -223,8 +261,8 @@ class LongArray(list):
 		for v in self:
 			f.write(pack('q', v))
 	
-	def __str__(self):
-		return f"LongArray({super().__str__()})"
+	def __repr__(self):
+		return f"LongArray({super().__repr__()})"
 
 def read_tagged(f, named=False):
 	"""
@@ -280,15 +318,15 @@ def dump(f, obj, name):
 def load_bytes(b):
 	"""Load a (possibly compressed) NBT structure from the given bytes-like object"""
 	if b.startswith(b'\x1f\x8b'): b = gzip.decompress(b)
-	bio = VerboseBytesIO(b)
+	bio = BytesIO(b)
 	return read_tagged(bio, True)
 
-class VerboseBytesIO(BytesIO):
-	def read(self, n):
-		print(f"read({n}) = ", end='')
-		result = super().read(n)
-		print(result)
-		return result
+# class VerboseBytesIO(BytesIO):
+# 	def read(self, n):
+# 		print(f"read({n}) = ", end='')
+# 		result = super().read(n)
+# 		print(result)
+# 		return result
 
 def dump_bytes(obj, name, compress=True):
 	"""Dump a (optionally compressed) NBT structure to a bytes-like object"""
