@@ -301,8 +301,10 @@ def dump_bytes(obj, name, compress=True):
 if __name__ == "__main__":
 	from sys import argv
 	from pathlib import Path
+	
 	print("NBT Test")
-	name, nbt_object = load_bytes(Path(argv[1]).read_bytes())
-	data = dump_bytes(nbt_object, name)
-	print(data)
+	
+	original_nbt = Path(argv[1]).read_bytes()
+	name, nbt_object = load_bytes(original_nbt)
+	data = dump_bytes(nbt_object, name, False)
 	Path(f"{argv[1]}.rewritten.dat").write_bytes(data)
