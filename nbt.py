@@ -7,6 +7,7 @@ import gzip
 import struct
 
 from io import BytesIO
+from pathlib import Path
 
 pack = lambda fmt, data: struct.pack(f">{fmt}", data)
 unpack = lambda fmt, data: struct.unpack(f">{fmt}", data)[0]
@@ -268,6 +269,8 @@ class LongArray(list):
 	def __repr__(self):
 		return f"LongArray({super().__repr__()})"
 
+TYPES = {End, Byte, Short, Int, Long, Float, Double, ByteArray, String, List, Compound, IntArray, LongArray}
+
 def read_tagged(f, named=False):
 	"""
 	Read a (possibly named) tagged value from the given file-like object
@@ -275,7 +278,7 @@ def read_tagged(f, named=False):
 	
 	Type = TYPE_TO_CLASS_MAP[f.read(1)]
 	
-	print(f"read_tagged type={Type.__name__}")
+	# print(f"read_tagged type={Type.__name__}")
 	
 	if not hasattr(Type, 'read_payload'):
 		if named:
@@ -288,7 +291,7 @@ def read_tagged(f, named=False):
 		name = str(f.read(name_length), 'utf-8')
 		value = Type.read_payload(f)
 		
-		print(f"read_tagged name={name} value={value}")
+		# print(f"read_tagged name={name} value={value}")
 		
 		return name, value
 	else:
@@ -298,6 +301,11 @@ def write_tagged(f, obj, name=None):
 	"""
 	Write a (possibly named) tagged value to the given file-like object
 	"""
+	
+	# print(f'write_tagged obj={obj} name={name}')
+	
+	if type(obj) not in TYPES:
+		raise Exception(f"Object of type {obj.__class__.__name__} cannot be NBT encoded")
 	
 	f.write(obj.__class__.type_id)
 	

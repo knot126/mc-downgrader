@@ -13,6 +13,7 @@ from os import remove, rename, chdir, getcwd, listdir, walk
 from os.path import join, exists
 from shutil import rmtree, move, copytree
 from pathlib import Path
+from struct import pack
 
 import binascii
 
@@ -30,15 +31,16 @@ def fixup_data_hier(data_dir):
 		for file in files:
 			if file == 'last_id.dat':
 				# Undo rename of idcount.dat
-				rename(join(data_dir, root, file), join(data_dir, root, 'idcounts.dat'))
-			elif str(Path(root).parent) == 'minecraft' and Path(root).stem == 'maps':
+				rename(join(root, file), join(data_dir, 'idcounts.dat'))
+			# elif str(Path(root).parent) == 'minecraft' and Path(root).stem == 'maps':
+			elif "maps" in root:
 				# Fix map data storage
-				rename(join(data_dir, root, file), join(data_dir, f'map_{file}'))
+				rename(join(root, file), join(data_dir, f'map_{file}'))
 			elif file == 'command_storage.dat':
 				# Fix command storage namespace format
-				rename(join(data_dir, root, file), join(data_dir, f'command_storage_{root}.dat'))
+				rename(join(root, file), join(data_dir, f'command_storage_{root}.dat'))
 			else:
-				rename(join(data_dir, root, file), join(data_dir, file))
+				rename(join(root, file), join(data_dir, file))
 	
 	# Restore original chunks.dat name
 	if exists(join(data_dir, 'chunk_tickets.dat')):
@@ -47,7 +49,7 @@ def fixup_data_hier(data_dir):
 	# Delete namespaced folders
 	for root, dirs, files in walk(data_dir):
 		for dir in dirs:
-			remove(join(root, dir))
+			rmtree(join(root, dir))
 
 args = ArgumentParser(prog="MC Downgrader", description="Try to downgrade MC 26.1 worlds to MC 1.21.11", epilog="Warning: World will be modified in-place. Make a copy of the world before using this tool or you will cry!")
 args.add_argument('world', help="Path to world folder")
@@ -64,13 +66,17 @@ chdir(WORLD_DIR)
 def file_moves():
 	# Basic stuff like renames and re-locations
 	print("Moving Overworld")
-	copytree('dimensions/minecraft/overworld', '.', dirs_exist_ok=True)
+	if exists('dimensions/minecraft/overworld'):
+		copytree('dimensions/minecraft/overworld', '.', dirs_exist_ok=True)
 	print("Moving Nether")
-	move('dimensions/minecraft/the_nether', 'DIM-1')
+	if exists('dimensions/minecraft/the_nether'):
+		move('dimensions/minecraft/the_nether', 'DIM-1')
 	print("Moving The End")
-	move('dimensions/minecraft/the_end', 'DIM1')
+	if exists('dimensions/minecraft/the_end'):
+		move('dimensions/minecraft/the_end', 'DIM1')
 	print("Deleteing old Overworld files")
-	rmtree('dimensions/minecraft/overworld')
+	if exists('dimensions/minecraft/overworld'):
+		rmtree('dimensions/minecraft/overworld')
 
 	# Data directories
 	print("Fixing main data directory")
@@ -85,18 +91,23 @@ def file_moves():
 
 	# Player data
 	print("Fixing player data directories")
-	move('players/advancements', 'advancements')
-	move('players/data', 'playerdata')
-	move('players/stats', 'stats')
-	remove('players')
-
+	try:
+		move('players/advancements', 'advancements')
+		move('players/data', 'playerdata')
+		move('players/stats', 'stats')
+		rmtree('players')
+	except:
+		print("Failed: Aussming that player data already moved")
+	
 	# Resource packs
-	print("Removing resource packs directory")
+	print("Moving world resource pack")
 	opt_rename('resourcepacks/resources.zip', 'resources.zip')
-	rmtree('resourcepacks')
-
-	for namespace in listdir('generated'):
-		opt_rename(f'generated/{namespace}/structures', f'generated/{namespace}/structure')
+	
+	try:
+		for namespace in listdir('generated'):
+			opt_rename(f'generated/{namespace}/structures', f'generated/{namespace}/structure')
+	except:
+		pass
 
 # level.dat re-merge
 DIFFICULTY_MAP = {"peaceful": 0, "easy": 1, "normal": 2, "hard": 3}
@@ -109,12 +120,12 @@ def level_dat_remerge():
 	print("Re-merging level.dat")
 	
 	level_dat_root_name, level_dat = nbt.load_file('level.dat')
-	level = level_dat['']['Data']
+	level = level_dat['Data']
 	
 	# Singleplayer player
 	print("Merging singleplayer profile")
 	if 'singleplayer_uuid' in level:
-		unused, player = nbt.load_file("playerdata/" + ints_to_uuid(level['singleplayer_uuid']) + ".dat")
+		player = nbt.load_file("playerdata/" + ints_to_uuid(level['singleplayer_uuid']) + ".dat")[1]
 		level['Player'] = player
 		del level['singleplayer_uuid']
 	
@@ -127,7 +138,7 @@ def level_dat_remerge():
 	
 	# Migrate weather data
 	print("Merging weather.dat")
-	unused, weather = nbt.load_file("data/weather.dat")['data']
+	weather = nbt.load_file("data/weather.dat")[1]['data']
 	level.merge(weather)
 	level.rename('clear_weather_time', 'clearWeatherTime')
 	level.rename('rain_time', 'rainTime')
@@ -135,14 +146,14 @@ def level_dat_remerge():
 	
 	# Wandering trader data
 	print("Merging wandering_trader.dat")
-	unused, trader = nbt.load_file("data/wandering_trader.dat")['data']
+	trader = nbt.load_file("data/wandering_trader.dat")[1]['data']
 	level.merge(trader)
 	level.rename('spawn_chance', 'WanderingTraderSpawnChance')
 	level.rename('spawn_delay', 'WanderingTraderSpawnDelay')
 	
 	# Ender dragon fight
 	print("Merging ender_dragon_fight.dat")
-	unused, dragon = nbt.load_file("DIM1/data/ender_dragon_fight.dat")['data']
+	dragon = nbt.load_file("DIM1/data/ender_dragon_fight.dat")[1]['data']
 	level["DimensionData"] = Compound()
 	level["DimensionData"]["1"] = Compound()
 	level["DimensionData"]["1"]["DragonFight"] = dragon
@@ -155,7 +166,7 @@ def level_dat_remerge():
 	
 	# Scheduled events
 	print("Merging scheduled_events.dat")
-	unused, events = nbt.load_file("data/scheduled_events.dat")['data']['events']
+	events = nbt.load_file("data/scheduled_events.dat")[1]['data']['events']
 	level["ScheduledEvents"] = events
 	
 	for event in events:
@@ -166,9 +177,18 @@ def level_dat_remerge():
 	
 	# World gen settings
 	print("Merging world_gen_settings.dat")
-	unused, worldgen = nbt.load_file("data/world_gen_settings.dat")['data']
+	worldgen = nbt.load_file("data/world_gen_settings.dat")[1]['data']
 	level["WorldGenSettings"] = worldgen
 	worldgen.rename('generate_structures', 'generate_features')
+	
+	def generic_merge(filename, element):
+		print(f"Merging {filename}")
+		obj = nbt.load_file(f"data/{filename}")[1]['data']
+		level[element] = obj
+	
+	generic_merge("custom_boss_events.dat", "CustomBossEvents")
+	generic_merge("game_rules.dat", "game_rules")
+	generic_merge("world_clocks.dat", "world_clocks")
 	
 	# remove("data/weather.dat")
 	# remove("data/wandering_trader.dat")
