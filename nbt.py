@@ -224,8 +224,12 @@ class Compound(dict):
 		f.write(End.type_id)
 	
 	def rename(self, old_key, new_key):
-		self[new_key] = self[old_key]
-		del self[old_key]
+		if old_key in self:
+			self[new_key] = self[old_key]
+			del self[old_key]
+	
+	def merge(self, compound):
+		self |= compound
 	
 	def __repr__(self):
 		return f"Compound({super().__repr__()})"
@@ -335,6 +339,12 @@ def dump_bytes(obj, name, compress=True):
 	data = bio.getvalue()
 	if compress: data = gzip.compress(data)
 	return data
+
+def load_file(path):
+	return load_bytes(Path(path).read_bytes())
+
+def dump_file(path, obj, name, compress=True):
+	Path(path).write_bytes(dump_bytes(obj, name, compress))
 
 if __name__ == "__main__":
 	from sys import argv
